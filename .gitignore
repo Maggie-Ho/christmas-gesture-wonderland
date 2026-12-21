@@ -2,5 +2,7 @@ node_modules/
 dist/
 output/
 scripts/
+story-lab/
+templates/
 .DS_Store
 *.log
