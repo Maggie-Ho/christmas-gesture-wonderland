@@ -345,8 +345,89 @@ dialog::backdrop { background: #04081465; }
   white-space: nowrap;
 }
 .privacy { margin: 16px 0 0; font-size: .68rem; letter-spacing: .1em; color: var(--muted); }
+.icon-photos {
+  position: relative;
+  width: 18px;
+  height: 14px;
+  border: 1.25px solid currentColor;
+  border-radius: 3px;
+}
+.icon-photos::before {
+  content: "";
+  position: absolute;
+  width: 3.5px;
+  height: 3.5px;
+  border-radius: 50%;
+  background: currentColor;
+  top: 2.5px;
+  left: 3px;
+}
+.icon-photos::after {
+  content: "";
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  bottom: 2px;
+  height: 5px;
+  background: currentColor;
+  clip-path: polygon(0 100%, 34% 25%, 58% 68%, 78% 12%, 100% 100%);
+  opacity: .88;
+}
+.photos[data-has-photos="true"]::after {
+  content: "";
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #ffe0a1;
+  box-shadow: 0 0 8px 2px #f8c56c8c;
+}
+.photos { position: relative; }
+.observer.is-turbo {
+  border-color: #ffe09acc;
+  box-shadow: 0 0 22px #f7c46548, inset 0 1px #fff1c840;
+}
+.observer.is-turbo .preview-gesture { color: #ffe5a8; }
+.preview-gesture {
+  font-weight: 500;
+  color: var(--ivory);
+  white-space: nowrap;
+}
+.shutter-flash {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: #fff7e8;
+  opacity: 0;
+  pointer-events: none;
+}
+.shutter-flash.is-flashing {
+  animation: shutter-flash-anim 280ms ease-out forwards;
+}
+@keyframes shutter-flash-anim {
+  0% { opacity: 0.42; }
+  100% { opacity: 0; }
+}
+.cursor-pulse {
+  position: absolute;
+  inset: 4px;
+  border-radius: 50%;
+  border: 2px solid #ffe7b0;
+  opacity: 0;
+  pointer-events: none;
+  transform: scale(0.4);
+}
+.cursor-pulse.is-pulsing {
+  animation: cursor-pinch-pulse 380ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+@keyframes cursor-pinch-pulse {
+  0% { opacity: 0.95; transform: scale(0.42); }
+  100% { opacity: 0; transform: scale(2.05); }
+}
 .blessing {
-  width: min(370px, calc(100% - 36px));
+  width: min(410px, calc(100% - 32px));
   max-height: calc(100% - 28px);
   padding: 0;
   border: 0;
@@ -356,31 +437,204 @@ dialog::backdrop { background: #04081465; }
   filter: drop-shadow(0 13px 36px #0009);
 }
 .blessing::backdrop { background: #030916a8; backdrop-filter: blur(7px); }
-.polaroid { position: relative; padding: 14px 14px 18px; text-align: center; background: linear-gradient(147deg, #fff7e3, #f1ddba); }
-.photo-frame { position: relative; overflow: hidden; background: #122723; aspect-ratio: 1.18; }
+.polaroid { position: relative; padding: 14px 14px 16px; text-align: center; background: linear-gradient(147deg, #fff7e3, #f1ddba); border-radius: 4px; }
+.photo-frame { position: relative; overflow: hidden; background: #122723; aspect-ratio: 1.18; border: 1px solid #96724738; }
 .photo-frame canvas, .photo-frame img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .photo-close {
-  position: absolute; z-index: 1; top: 19px; right: 19px; width: 44px; height: 44px; border-radius: 50%;
-  background: #171419d9; border: 1px solid #fff1d6a3; color: #fff1d6; font: 25px/1 var(--display);
+  position: absolute; z-index: 1; top: 19px; right: 19px; width: 40px; height: 40px; border-radius: 50%;
+  background: #171419d9; border: 1px solid #fff1d6a3; color: #fff1d6; font: 23px/1 var(--display);
 }
-.polaroid h2 { font: italic 2.25rem/1.05 var(--display); margin: 15px 0 8px; }
-.blessing-message { margin: 0 3px; font-size: .83rem; line-height: 1.5; }
-.photo-picker {
+.polaroid-meta { margin-top: 10px; display: grid; gap: 5px; }
+.blessing-title-input {
+  width: 100%;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  text-align: center;
+  color: #3f2820;
+  font: italic 2.05rem/1.1 var(--display);
+  padding: 2px 6px;
+}
+.blessing-message-input {
+  width: 100%;
+  resize: none;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  text-align: center;
+  color: #563c32;
+  font: .84rem/1.45 var(--sans, inherit);
+  padding: 4px 6px;
+}
+.blessing-title-input:hover, .blessing-message-input:hover { border-color: #9e7b5236; background: #ffffff44; }
+.blessing-title-input:focus, .blessing-message-input:focus { outline: none; border-color: #9e7b5280; background: #ffffff88; }
+.focal-bar {
+  margin-top: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: .72rem;
+  color: #6b4e3c;
+}
+.focal-bar button {
+  border: 1px solid #8a674444;
+  background: #ffffff52;
+  color: #583e31;
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: .71rem;
+}
+.focal-bar button.is-active {
+  background: #4e3326;
+  color: #fff3da;
+  border-color: #4e3326;
+}
+.polaroid-actions {
+  margin-top: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 7px;
+}
+.polaroid-btn {
   position: relative;
   display: inline-grid;
-  align-items: center;
-  min-height: 44px;
-  margin-top: 5px;
-  padding: 0 7px;
-  color: #654737;
-  font-size: .72rem;
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  place-items: center;
+  min-height: 34px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid #7d5b3b55;
+  background: #fff9ee;
+  color: #4a3126;
+  font-size: .76rem;
+  font-weight: 500;
   cursor: pointer;
 }
-.photo-picker input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
-.photo-picker:focus-within { outline: 2px solid #604328; }
-.photo-error { margin: 0; color: #8d2f2c; font-size: .74rem; }
+.polaroid-btn.primary {
+  background: #4e3326;
+  color: #fff4df;
+  border-color: #4e3326;
+}
+.polaroid-btn.ghost {
+  background: transparent;
+  color: #7c5c45;
+  border-color: #8a67443d;
+}
+.polaroid-btn input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
+.photo-error { margin: 6px 0 0; color: #8d2f2c; font-size: .74rem; }
+
+.photo-manager {
+  width: min(760px, calc(100% - 28px));
+  max-height: calc(100% - 28px);
+  padding: 0;
+  border-radius: 20px;
+  color: var(--ivory);
+  overflow: auto;
+}
+.photo-manager::backdrop { background: #030916b8; backdrop-filter: blur(8px); }
+.manager-inner { padding: 18px 22px 16px; }
+.manager-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.manager-head h2 { margin: 0; font: 600 1.2rem var(--serif); letter-spacing: .08em; }
+.manager-sub { margin: 4px 0 0; font-size: .76rem; color: var(--muted); }
+.manager-sub strong { color: var(--gold); }
+.manager-close { position: static; flex-shrink: 0; }
+.manager-dropzone {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 12px;
+  padding: 12px 16px;
+  border-radius: 13px;
+  border: 1.5px dashed #edc78c66;
+  background: #ffe2af0a;
+  text-align: center;
+  cursor: pointer;
+  transition: background .2s, border-color .2s;
+}
+.manager-dropzone:hover, .manager-dropzone.is-dragover { background: #ffe2af1a; border-color: #f6d598; }
+.manager-dropzone input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
+.dropzone-plus { font-size: 1.25rem; color: var(--gold); line-height: 1; }
+.manager-dropzone strong { font-size: .88rem; color: var(--ivory); }
+.manager-dropzone small { font-size: .72rem; color: var(--muted); width: 100%; }
+.manager-status { margin: 8px 0 0; text-align: center; font-size: .76rem; color: var(--gold); }
+.manager-grid {
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 9px;
+}
+@media (max-width: 600px) {
+  .manager-grid { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+}
+.manager-slot {
+  position: relative;
+  border-radius: 11px;
+  background: #0d1526cc;
+  border: 1px solid #edc78c30;
+  overflow: hidden;
+}
+.manager-slot.has-photo { border-color: #f3ce8880; }
+.slot-open {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  padding: 0 0 5px;
+  display: grid;
+  gap: 4px;
+  text-align: center;
+}
+.slot-thumb {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  background: #09101f;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+.slot-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.slot-placeholder { color: #edc78c55; font-size: 1.3rem; }
+.slot-index {
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font: 11px var(--display);
+  color: var(--gold);
+  background: #070b18cc;
+  border: 1px solid #edc78c44;
+}
+.slot-label { font-size: .7rem; color: var(--muted); }
+.slot-remove {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1px solid #ffffff55;
+  background: #141926d8;
+  color: #fff2d8;
+  font-size: 14px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+}
+.manager-foot {
+  margin-top: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: .74rem;
+  color: var(--muted);
+}
+.photo-manager .polaroid-btn.ghost {
+  color: #f3ce88;
+  border-color: #f3ce8855;
+}
 .fallback {
   position: absolute; inset: 0; display: grid; place-content: center; padding: 24px; text-align: center;
   font-family: var(--serif); color: var(--ivory);

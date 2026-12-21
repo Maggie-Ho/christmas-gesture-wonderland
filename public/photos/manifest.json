@@ -1,0 +1,4 @@
+{
+  "_comment": "把你的照片放入 public/photos/ 文件夹（如 01.jpg ~ 12.jpg），再在下方 photos 数组填写文件名与祝福语，无需修改任何代码。",
+  "photos": []
+}

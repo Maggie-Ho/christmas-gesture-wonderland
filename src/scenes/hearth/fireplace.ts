@@ -241,8 +241,8 @@ export function makeFireplace(wood: SurfaceMaps) {
     tube(stocking, rim, outline.getPoints(12).map(p => v(p.x, p.y, .120)), .014, 70);
     tube(stocking, rim, [v(-.232, -.01, .140), v(0, .006, .147), v(.232, -.01, .140)], .013, 14);
     const colliders = [
-      box(stocking, hitMaterial, .62, .72, .28, -.013, -.27, .096),
-      box(stocking, hitMaterial, .81, .38, .28, .12, -.682, .099)
+      box(stocking, hitMaterial, .84, .94, .38, -.013, -.27, .096),
+      box(stocking, hitMaterial, 1.05, .54, .38, .12, -.682, .099)
     ];
     colliders.forEach(collider => { collider.name = `${name} hitbox`; });
     const opening = new THREE.Object3D();

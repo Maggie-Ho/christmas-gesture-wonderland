@@ -190,12 +190,17 @@ export class CardCarousel {
     this.time += dt * motion;
     if (orbitSpeed !== null && Math.abs(orbitSpeed) > 0.001) this.snapIndex = null;
     let target = orbitSpeed ?? 0;
+    let damping = dampingOverride ?? (target === 0 ? (braking ? 22 : 4.7) : 8);
     if (this.snapIndex !== null) {
       const angle = -this.snapIndex * spacing - this.rotation;
       const delta = Math.atan2(Math.sin(angle), Math.cos(angle));
       target = THREE.MathUtils.clamp(delta * 6, -3.8, 3.8);
+    } else if (orbitSpeed === null && !braking && Math.abs(this.speed) < 0.35 && motion > 0) {
+      const nearestAngle = -this.frontIndex * spacing;
+      const delta = Math.atan2(Math.sin(nearestAngle - this.rotation), Math.cos(nearestAngle - this.rotation));
+      target = Math.abs(delta) < 0.002 ? 0 : THREE.MathUtils.clamp(delta * 4.5, -1.4, 1.4);
+      if (dampingOverride === undefined) damping = 6.5;
     }
-    const damping = dampingOverride ?? (target === 0 ? (braking ? 22 : 4.7) : 8);
     this.speed = THREE.MathUtils.damp(this.speed, target, damping, dt);
     this.rotation = (this.rotation + this.speed * dt) % TAU;
 

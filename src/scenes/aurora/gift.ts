@@ -114,7 +114,7 @@ export function makeForegroundGift() {
     bow.rotation.y = side * .41;
   }
   wrap(lid, gold, .14, .11, .132, .215, 0, 0, .045);
-  const collider = place(shell, new THREE.BoxGeometry(1.34, 1.13, 1.16), new THREE.MeshBasicMaterial({ visible: false }), 0, .47);
+  const collider = place(shell, new THREE.BoxGeometry(1.78, 1.48, 1.54), new THREE.MeshBasicMaterial({ visible: false }), 0, .56);
   collider.name = 'Gift raycast collider';
   group.add(shell);
 

@@ -10,6 +10,7 @@ interface HudActions {
   start: (camera: boolean) => void;
   camera: () => void;
   postcard: () => void;
+  photos: () => void;
   mute: () => boolean;
   exit: () => void;
   navigate: (direction: number) => void;
@@ -22,12 +23,15 @@ export class HudOverlay {
   private readonly layer = document.createElement('div');
   private readonly status: HTMLElement;
   private readonly camera: HTMLButtonElement;
+  private readonly photos: HTMLButtonElement;
   private readonly mute: HTMLButtonElement;
   private readonly back: HTMLButtonElement;
   private readonly watermark: HTMLElement;
   private readonly notice: HTMLElement;
   private readonly postcardToast: HTMLElement;
+  private readonly shutterFlash: HTMLElement;
   private readonly observer: HTMLElement;
+  private readonly previewGesture: HTMLElement;
   private readonly controls: HTMLElement;
   private readonly hub: HTMLElement;
   private readonly navIndex: HTMLElement;
@@ -45,8 +49,9 @@ export class HudOverlay {
         <div class="wordmark"><span class="tiny-star" aria-hidden="true"></span><span>星环圣诞<small>CHRISTMAS PORTAL</small></span></div>
         <button type="button" class="back glass" hidden>← 返回星环</button>
         <div class="utility">
+          <button type="button" class="icon-button photos glass" aria-label="我的圣诞照片墙" title="我的圣诞照片墙" hidden><span class="icon-photos" aria-hidden="true"></span></button>
           <button type="button" class="icon-button camera glass" aria-label="开启摄像头" aria-pressed="false" data-hand="false"><span class="icon-camera" aria-hidden="true"></span></button>
-          <button type="button" class="icon-button postcard glass" aria-label="保存圣诞明信片" title="保存圣诞明信片 (P)" aria-keyshortcuts="P"><span class="icon-postcard" aria-hidden="true"></span></button>
+          <button type="button" class="icon-button postcard glass" aria-label="保存当前画面" title="保存当前画面 (P)" aria-keyshortcuts="P"><span class="icon-postcard" aria-hidden="true"></span></button>
           <button type="button" class="icon-button sound glass" aria-label="静音" aria-pressed="false"><span class="icon-sound" aria-hidden="true"><i></i><i></i><i></i><i></i></span></button>
         </div>
       </header>
@@ -60,11 +65,12 @@ export class HudOverlay {
         <div class="hub-caption"><span aria-hidden="true"></span><span></span></div>
       </div>
       <aside class="observer glass" aria-label="手势预览" hidden>
-        <button type="button" class="preview-toggle" aria-expanded="true"><span><i></i> 手势预览</span><span class="preview-symbol" aria-hidden="true">−</span></button>
+        <button type="button" class="preview-toggle" aria-expanded="true"><span><i></i><span class="preview-gesture">等待伸手</span></span><span class="preview-symbol" aria-hidden="true">−</span></button>
         <canvas width="288" height="216" aria-label="镜像摄像头手部骨架"></canvas>
       </aside>
       <p class="camera-notice glass" role="status" hidden></p>
       <p class="postcard-toast glass" role="status"></p>
+      <div class="shutter-flash" aria-hidden="true"></div>
       <dialog class="intro" aria-labelledby="intro-title">
         <div class="intro-inner">
           <div class="intro-emblem" aria-hidden="true"><i></i><i></i><span>✦</span><b></b></div>
@@ -86,6 +92,7 @@ export class HudOverlay {
     const find = <T extends HTMLElement>(selector: string) => this.layer.querySelector<T>(selector)!;
     this.intro = find('.intro');
     this.controls = find('.utility');
+    this.photos = find('.photos');
     this.camera = find('.camera');
     this.mute = find('.sound');
     this.back = find('.back');
@@ -93,7 +100,9 @@ export class HudOverlay {
     this.watermark = find('.scene-mark');
     this.notice = find('.camera-notice');
     this.postcardToast = find('.postcard-toast');
+    this.shutterFlash = find('.shutter-flash');
     this.observer = find('.observer');
+    this.previewGesture = find('.preview-gesture');
     this.preview = find('.observer canvas');
     this.previewToggle = find('.preview-toggle');
     this.hub = find('.hub-hud');
@@ -107,6 +116,7 @@ export class HudOverlay {
     find<HTMLButtonElement>('.next').onclick = () => actions.navigate(1);
     find<HTMLButtonElement>('.portal-select').onclick = actions.select;
     this.intro.addEventListener('cancel', event => { event.preventDefault(); actions.start(false); });
+    this.photos.onclick = actions.photos;
     this.camera.onclick = actions.camera;
     find<HTMLButtonElement>('.postcard').onclick = actions.postcard;
     this.mute.onclick = () => {
@@ -146,14 +156,27 @@ export class HudOverlay {
     if (message) this.cameraNoticeTimer = window.setTimeout(() => { this.notice.hidden = true; }, 5500);
   }
 
+  setPhotoCount(count: number) {
+    this.photos.dataset.hasPhotos = String(count > 0);
+    this.photos.title = count > 0 ? `我的圣诞照片墙 (${count}/12)` : '我的圣诞照片墙';
+  }
+
   showPostcardResult(saved: boolean) {
     if (!this.layer.isConnected) return;
     clearTimeout(this.postcardTimer);
-    this.postcardToast.textContent = saved ? '已保存圣诞明信片' : '无法保存圣诞明信片';
+    if (saved) {
+      this.shutterFlash.classList.remove('is-flashing');
+      void this.shutterFlash.offsetWidth;
+      this.shutterFlash.classList.add('is-flashing');
+    }
+    this.postcardToast.textContent = saved ? '已保存高清画面' : '无法保存当前画面';
     this.postcardTimer = window.setTimeout(() => { this.postcardToast.textContent = ''; }, 2400);
   }
 
-  update(started: boolean, frame: StateMachineOutput, front: number, sceneTime: number, handCount: number) {
+  update(
+    started: boolean, frame: StateMachineOutput, front: number, sceneTime: number,
+    handCount: number, bothOpenPalm = false
+  ) {
     if (frame.justExitedPortal) this.setBackLabel(null);
     const inHub = frame.state.startsWith('HUB');
     const active = frame.state === 'SCENE_ACTIVE';
@@ -161,6 +184,7 @@ export class HudOverlay {
     const travelling = frame.state === 'PORTAL_ENTERING' || frame.state === 'PORTAL_EXITING';
     this.status.hidden = started && !inHub;
     this.controls.hidden = !started;
+    this.photos.hidden = !(active && frame.activeSceneIndex === 0);
     this.back.hidden = !active && !holdingExit;
     this.back.classList.toggle('is-holding', holdingExit);
     this.back.style.setProperty('--exit-progress', `${frame.exitHoldProgress * 100}%`);
@@ -180,8 +204,28 @@ export class HudOverlay {
     }
     const caption = frame.debouncedGesture === 'NONE'
       ? frame.state === 'HUB_ORBITING' ? '星环转动中' : frame.focusedCardIndex !== null ? '已选中' : labels.NONE
-      : labels[frame.debouncedGesture];
+      : bothOpenPalm && inHub ? '🙌 双手加速' : labels[frame.debouncedGesture];
     if (this.navCaption.textContent !== caption) this.navCaption.textContent = caption;
+
+    let badge = '等待伸手';
+    let turbo = false;
+    if (handCount > 0) {
+      if (frame.debouncedGesture === 'OPEN_PALM') {
+        badge = inHub ? (bothOpenPalm ? '🙌 双手加速' : '✋ 旋转中') : '✋ 星河切换';
+        turbo = inHub && bothOpenPalm;
+      } else if (frame.debouncedGesture === 'POINT') {
+        badge = '☝️ 选卡';
+      } else if (frame.debouncedGesture === 'PINCH') {
+        badge = '👌 捏合';
+      } else if (frame.debouncedGesture === 'FIST') {
+        badge = active ? '✊ 返回中…' : '✊ 握拳';
+      } else {
+        badge = '已识别手部';
+      }
+    }
+    if (this.previewGesture.textContent !== badge) this.previewGesture.textContent = badge;
+    this.observer.classList.toggle('is-turbo', turbo);
+
     if (active) {
       this.watermark.style.opacity = String(0.26 + 0.64 * Math.max(0, Math.min(1, (5.65 - sceneTime) / 1.15)));
     }

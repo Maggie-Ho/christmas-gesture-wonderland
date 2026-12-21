@@ -109,34 +109,34 @@ export class Engine {
 
       const { width, height } = postcard;
       const edge = Math.min(width, height);
-      const inset = edge * 0.037;
-      const corner = edge * 0.043;
-      ink.strokeStyle = '#f3cf94b3';
-      ink.lineWidth = Math.max(1, edge * 0.00115);
-      ink.beginPath();
-      for (const [x, dx] of [[inset, 1], [width - inset, -1]]) {
-        for (const [y, dy] of [[inset, 1], [height - inset, -1]]) {
-          ink.moveTo(x, y + dy * corner);
-          ink.lineTo(x, y);
-          ink.lineTo(x + dx * corner, y);
-        }
-      }
-      ink.stroke();
+      const inset = edge * 0.036;
 
-      const stampX = width - inset * 1.65;
-      const stampBottom = height - inset * 1.65;
-      const size = Math.max(11, edge * 0.023);
+      // Soft bottom-right atmospheric vignette for clean borderless readability
+      const scrim = ink.createRadialGradient(
+        width - inset, height - inset, edge * 0.02,
+        width - inset, height - inset, edge * 0.48
+      );
+      scrim.addColorStop(0, 'rgba(4, 7, 18, 0.42)');
+      scrim.addColorStop(1, 'rgba(4, 7, 18, 0)');
+      ink.fillStyle = scrim;
+      ink.fillRect(0, 0, width, height);
+
+      const stampX = width - inset * 1.15;
+      const stampBottom = height - inset * 0.95;
+      const size = Math.max(12, edge * 0.022);
       const serif = '"Songti SC", "Noto Serif CJK SC", Baskerville, Georgia, serif';
       ink.textAlign = 'right';
       ink.textBaseline = 'bottom';
-      ink.shadowColor = '#080913';
-      ink.shadowBlur = size * 0.42;
-      ink.fillStyle = '#efd09e';
-      ink.font = `${size * 0.8}px ${serif}`;
-      if (subtitle) ink.fillText(subtitle, stampX, stampBottom, width * 0.8);
-      ink.fillStyle = '#fff1d7';
-      ink.font = `${size}px ${serif}`;
-      ink.fillText('星环圣诞 · Merry Christmas', stampX, stampBottom - (subtitle ? size * 1.16 : 0), width * 0.8);
+      ink.shadowColor = 'rgba(4, 7, 18, 0.82)';
+      ink.shadowBlur = size * 0.55;
+      if (subtitle) {
+        ink.fillStyle = 'rgba(243, 212, 160, 0.82)';
+        ink.font = `${size * 0.78}px ${serif}`;
+        ink.fillText(subtitle, stampX, stampBottom, width * 0.76);
+      }
+      ink.fillStyle = 'rgba(255, 245, 226, 0.86)';
+      ink.font = `italic ${size * 1.05}px Baskerville, Georgia, ${serif}`;
+      ink.fillText('Merry Christmas', stampX, stampBottom - (subtitle ? size * 1.08 : 0), width * 0.76);
 
       if (returnDataUrl) return postcard.toDataURL('image/png');
       const png = await new Promise<Blob | null>(resolve => postcard.toBlob(resolve, 'image/png'));
@@ -144,7 +144,7 @@ export class Engine {
       const url = URL.createObjectURL(png);
       const link = document.createElement('a');
       link.href = url;
-      link.download = 'christmas-portal-postcard.png';
+      link.download = 'christmas-wonderland-still.png';
       document.body.append(link);
       link.click();
       link.remove();

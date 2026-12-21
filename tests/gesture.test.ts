@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { classifyHands, classifySingleHand } from '../src/gesture/GestureClassifier.ts';
+import { computeHandOrbitSpeed } from '../src/gesture/orbitMath.ts';
 import type { Point3 } from '../src/gesture/types.ts';
 
 function makeBaseHand(): Point3[] {
@@ -104,4 +105,28 @@ test('multi-hand arbitration prioritizes POINT or FIST over OPEN_PALM', () => {
 
   const snapFist = classifyHands([makeOpenPalm(-0.2), makeFist(0.2)]);
   assert.equal(snapFist.gesture, 'FIST');
+});
+
+test('computeHandOrbitSpeed delivers brisk single-hand orbit without left-side stall and two-hand turbo', () => {
+  const centerSingle = classifyHands([makeOpenPalm(0)]);
+  const singleRes = computeHandOrbitSpeed(centerSingle, 0);
+  assert.equal(singleRes.turbo, false);
+  assert.ok(singleRes.speed >= 1.5, `expected brisk speed >= 1.5, got ${singleRes.speed}`);
+
+  const leftSingle = { ...centerSingle, palmSteerX: -0.25 };
+  assert.ok(computeHandOrbitSpeed(leftSingle, 0).speed >= 1.5, 'slightly left hand must not stall at zero');
+
+  const hardLeft = { ...centerSingle, palmSteerX: -0.85 };
+  assert.ok(computeHandOrbitSpeed(hardLeft, 0).speed < -2.0, 'hard left should smoothly reverse');
+
+  const flick = computeHandOrbitSpeed(centerSingle, 1.0);
+  assert.ok(flick.speed > singleRes.speed, 'horizontal flick should boost orbit speed');
+
+  const narrowTwo = { ...classifyHands([makeOpenPalm(-0.15), makeOpenPalm(0.15)]), twoHandSpread: 0.25 };
+  const wideTwo = { ...narrowTwo, twoHandSpread: 0.72 };
+  const rNarrow = computeHandOrbitSpeed(narrowTwo, 0);
+  const rWide = computeHandOrbitSpeed(wideTwo, 0);
+  assert.equal(rNarrow.turbo, true);
+  assert.equal(rWide.turbo, true);
+  assert.ok(rNarrow.speed >= 3.0 && rWide.speed > rNarrow.speed, 'wider two-hand spread should spin faster');
 });

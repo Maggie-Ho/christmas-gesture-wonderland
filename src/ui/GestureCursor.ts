@@ -2,6 +2,7 @@ import type { AppState, GestureType } from '../gesture/types';
 
 export class GestureCursor {
   private readonly element = document.createElement('div');
+  private readonly pulse = document.createElement('span');
   private progress = 0;
   private point = { x: 0, y: 0 };
 
@@ -9,7 +10,15 @@ export class GestureCursor {
     this.element.className = 'gesture-cursor';
     this.element.setAttribute('aria-hidden', 'true');
     this.element.innerHTML = '<span class="cursor-star"></span><span class="cursor-ring"></span>';
+    this.pulse.className = 'cursor-pulse';
+    this.element.append(this.pulse);
     parent.append(this.element);
+  }
+
+  triggerPinch() {
+    this.pulse.classList.remove('is-pulsing');
+    void this.pulse.offsetWidth;
+    this.pulse.classList.add('is-pulsing');
   }
 
   update(

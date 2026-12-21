@@ -1,4 +1,5 @@
 import type { Group, PerspectiveCamera } from 'three';
+import type { PhotoStore } from '../core/PhotoStore';
 import type { AmbienceMode, Sound } from '../core/SoundEngine';
 import type { SceneInputState } from '../gesture/types';
 import { smoothstep } from '../world/visualMath';
@@ -97,6 +98,7 @@ export interface SceneContext {
   portal: Portal;
   reducedMotion: boolean;
   openBlessing: (baubleIndex: number) => void;
+  photoStore?: PhotoStore;
   playCue?: (cue: Sound) => void;
   setBackLabel?: (label: string | null) => void;
 }

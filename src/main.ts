@@ -2,10 +2,12 @@ import { Color, Group } from 'three';
 import { AppStateMachine } from './core/AppStateMachine';
 import { createDirectorOverlay, type DirectorHubOverride } from './core/DirectorMode';
 import { Engine } from './core/Engine';
+import { PhotoStore } from './core/PhotoStore';
 import { SoundEngine } from './core/SoundEngine';
 import { TransitionController } from './core/TransitionController';
 import { HandTracker } from './gesture/HandTracker';
 import { InputController } from './gesture/InputController';
+import { computeHandOrbitSpeed } from './gesture/orbitMath';
 import type { AppState, SceneInputState } from './gesture/types';
 import { AuroraNightScene } from './scenes/AuroraNightScene';
 import { CarouselScene } from './scenes/CarouselScene';
@@ -64,7 +66,15 @@ function boot(root: HTMLElement) {
   const transition = new TransitionController(engine.scene, engine.camera, engine.reducedMotion);
   const input = new InputController(engine.renderer.domElement, capturePostcard);
   const cursor = new GestureCursor(root);
-  const modal = new PhotoModal(root, () => input.requestExit());
+  const photoStore = new PhotoStore();
+  void photoStore.init();
+  const modal = new PhotoModal(
+    root,
+    photoStore,
+    () => input.requestExit(),
+    () => { window.setTimeout(() => engine.renderer.domElement.focus({ preventScroll: true }), 0); }
+  );
+  const unsubscribePhotoCount = photoStore.onChange(() => hud.setPhotoCount(photoStore.getCustomCount()));
   const directorOverlay = directorMode ? createDirectorOverlay(root) : null;
   let started = directorMode;
   let desktopIndex: number | null = null;
@@ -84,7 +94,7 @@ function boot(root: HTMLElement) {
   let savingPostcard = false;
 
   async function capturePostcard() {
-    if (!started || savingPostcard || modal.dialog.open) return;
+    if (!started || savingPostcard || modal.isOpen) return;
     savingPostcard = true;
     const index = machine.getActiveSceneIndex();
     const saved = Boolean(await engine.capturePostcard(index === null ? undefined : portals[index].title));
@@ -104,11 +114,13 @@ function boot(root: HTMLElement) {
     start,
     camera: () => tracker.toggle(),
     postcard: capturePostcard,
+    photos: () => modal.openManager(),
     mute: () => sound.toggle(),
     exit: () => input.requestExit(),
     navigate: direction => input.requestNavigate(direction),
     select: () => { directEnter = machine.getFocusedCardIndex() ?? desktopIndex ?? carousel.frontIndex; }
   });
+  hud.setPhotoCount(photoStore.getCustomCount());
   const tracker = new HandTracker(hud.preview, frame => input.setHandFrame(frame), (status, text) => hud.setCamera(status, text));
 
   function activate(index: number) {
@@ -132,7 +144,7 @@ function boot(root: HTMLElement) {
     engine.scene.add(group);
     const context: SceneContext = {
       group, camera: engine.camera, portal, reducedMotion: engine.reducedMotion,
-      openBlessing: bauble => modal.open(bauble), playCue: cue => sound.play(cue),
+      openBlessing: bauble => modal.open(bauble), photoStore, playCue: cue => sound.play(cue),
       setBackLabel: label => hud.setBackLabel(label)
     };
     if (index === 0) scene = new ParticleTreeScene(context);
@@ -193,7 +205,7 @@ function boot(root: HTMLElement) {
     const activeIndex = machine.getActiveSceneIndex();
     const sceneStep = frameInput.navigate % portals.length;
     const switchScene = sceneStep !== 0 || frameInput.replay;
-    const switchSceneIndex = currentState === 'SCENE_ACTIVE' && activeIndex !== null && switchScene && !modal.dialog.open
+    const switchSceneIndex = currentState === 'SCENE_ACTIVE' && activeIndex !== null && switchScene && !modal.isOpen
       ? (activeIndex + sceneStep + portals.length) % portals.length
       : null;
     const returning = pendingReturn && currentState === 'SCENE_ACTIVE';
@@ -203,7 +215,7 @@ function boot(root: HTMLElement) {
     const frame = machine.step({
       dt, snapshot: hand, pointedCardIndex: handRay, frontCardIndex: carousel.frontIndex,
       mouseSpinActive: started && frameInput.spinActive, mouseHoverCardIndex: started ? fallbackFocus : null,
-      mousePinchOrClick: started && frameInput.click && !modal.dialog.open,
+      mousePinchOrClick: started && frameInput.click && !modal.isOpen,
       requestExit: frameInput.requestExit || returning,
       onBeforeExit: () => (bypassExitCheck ? false : (scene?.handleBack?.() ?? false)),
       directEnterCardIndex: directEnter,
@@ -250,7 +262,7 @@ function boot(root: HTMLElement) {
       } else {
         if (!started) speed = engine.reducedMotion ? 0 : 0.047;
         else if (frameInput.spinActive) speed = frameInput.spinSpeed;
-        else if (frame.state === 'HUB_ORBITING') speed = 0.44 + hand.palmSteerX * 0.84;
+        else if (frame.state === 'HUB_ORBITING') speed = computeHandOrbitSpeed(hand, frameInput.handVelocity.x).speed;
       }
       carousel.update(
         dt, speed, hubFocus, engine.reducedMotion ? 0 : 1, braking, dampingOverride
@@ -268,9 +280,9 @@ function boot(root: HTMLElement) {
         cursorNdc: frameInput.clickPoint ?? (!frameInput.click && !frameInput.pointerDown && hand.gesture !== 'NONE'
           ? hand.cursorNdc : frameInput.pointer ?? hand.cursorNdc),
         handVelocity: frameInput.pointerDown ? frameInput.dragVelocity : frameInput.handVelocity,
-        justPinched: frame.justPinched && !modal.dialog.open, pointerDown: frameInput.pointerDown,
+        justPinched: frame.justPinched && !modal.isOpen, pointerDown: frameInput.pointerDown,
         keyboardClick: frameInput.keyboardClick,
-        keyboardSpace: frameInput.keyboardSpace, interactionBlocked: modal.dialog.open
+        keyboardSpace: frameInput.keyboardSpace, interactionBlocked: modal.isOpen
       };
       const sceneInput: SceneInputState = directorMode && directorSceneInput
         ? { ...baseSceneInput, ...directorSceneInput }
@@ -291,10 +303,11 @@ function boot(root: HTMLElement) {
         cursor.update(dt, pt, directorCursor.gesture, frame.state, directorCursor.exitProgress);
       } else {
         cursor.update(dt, hand.cursorNdc, hand.gesture, frame.state, frame.exitHoldProgress);
+        if (frame.justPinched || frame.justEnteredPortal) cursor.triggerPinch();
       }
     }
     engine.renderer.domElement.classList.toggle('over-card', !directorMode && pointerHit !== null && !frameInput.spinActive);
-    if (!directorMode || directorHud) hud.update(started, frame, carousel.frontIndex, sceneTime, hand.handCount);
+    if (!directorMode || directorHud) hud.update(started, frame, carousel.frontIndex, sceneTime, hand.handCount, hand.bothOpenPalm);
     previousState = frame.state;
   };
 
@@ -378,6 +391,7 @@ function boot(root: HTMLElement) {
     delete window.__christmasApp;
     delete window.__director;
     directorOverlay?.dispose();
+    unsubscribePhotoCount();
     sceneFade?.cancel();
     tracker.dispose();
     input.dispose();
