@@ -24,6 +24,7 @@ export class HudOverlay {
   private readonly status: HTMLElement;
   private readonly camera: HTMLButtonElement;
   private readonly photos: HTMLButtonElement;
+  private readonly photosLabel: HTMLElement;
   private readonly mute: HTMLButtonElement;
   private readonly back: HTMLButtonElement;
   private readonly watermark: HTMLElement;
@@ -49,7 +50,7 @@ export class HudOverlay {
         <div class="wordmark"><span class="tiny-star" aria-hidden="true"></span><span>星环圣诞<small>CHRISTMAS PORTAL</small></span></div>
         <button type="button" class="back glass" hidden>← 返回星环</button>
         <div class="utility">
-          <button type="button" class="icon-button photos glass" aria-label="我的圣诞照片墙" title="我的圣诞照片墙" hidden><span class="icon-photos" aria-hidden="true"></span></button>
+          <button type="button" class="icon-button photos glass" aria-label="我的圣诞照片墙" title="我的圣诞照片墙" hidden><span class="icon-photos" aria-hidden="true"></span><span class="photos-label">照片墙</span></button>
           <button type="button" class="icon-button camera glass" aria-label="开启摄像头" aria-pressed="false" data-hand="false"><span class="icon-camera" aria-hidden="true"></span></button>
           <button type="button" class="icon-button postcard glass" aria-label="保存当前画面" title="保存当前画面 (P)" aria-keyshortcuts="P"><span class="icon-postcard" aria-hidden="true"></span></button>
           <button type="button" class="icon-button sound glass" aria-label="静音" aria-pressed="false"><span class="icon-sound" aria-hidden="true"><i></i><i></i><i></i><i></i></span></button>
@@ -83,7 +84,7 @@ export class HudOverlay {
             <button type="button" class="start-pointer">直接鼠标体验 <span aria-hidden="true">→</span></button>
           </div>
           <ul class="gesture-pills" aria-label="四种手势">
-            <li>✋ 张手转环</li><li>☝️ 食指选卡</li><li>👌 捏合进入</li><li>✊ 握拳返回</li>
+            <li>✋ 张手转环</li><li>☝️ 停留进卡</li><li>👌 捏合互动</li><li>✊ 握拳返回</li>
           </ul>
           <p class="privacy">摄像头画面仅在本机处理</p>
         </div>
@@ -93,6 +94,7 @@ export class HudOverlay {
     this.intro = find('.intro');
     this.controls = find('.utility');
     this.photos = find('.photos');
+    this.photosLabel = find('.photos-label');
     this.camera = find('.camera');
     this.mute = find('.sound');
     this.back = find('.back');
@@ -158,6 +160,7 @@ export class HudOverlay {
 
   setPhotoCount(count: number) {
     this.photos.dataset.hasPhotos = String(count > 0);
+    this.photosLabel.textContent = count > 0 ? `照片墙 · ${count}/12` : '照片墙';
     this.photos.title = count > 0 ? `我的圣诞照片墙 (${count}/12)` : '我的圣诞照片墙';
   }
 
@@ -204,7 +207,9 @@ export class HudOverlay {
     }
     const caption = frame.debouncedGesture === 'NONE'
       ? frame.state === 'HUB_ORBITING' ? '星环转动中' : frame.focusedCardIndex !== null ? '已选中' : labels.NONE
-      : bothOpenPalm && inHub ? '🙌 双手加速' : labels[frame.debouncedGesture];
+      : inHub && frame.debouncedGesture === 'POINT'
+        ? frame.focusedCardIndex !== null ? '保持食指进入 · 或捏合确认' : '食指指向卡片'
+        : bothOpenPalm && inHub ? '🙌 双手加速' : labels[frame.debouncedGesture];
     if (this.navCaption.textContent !== caption) this.navCaption.textContent = caption;
 
     let badge = '等待伸手';
@@ -214,7 +219,7 @@ export class HudOverlay {
         badge = inHub ? (bothOpenPalm ? '🙌 双手加速' : '✋ 旋转中') : '✋ 星河切换';
         turbo = inHub && bothOpenPalm;
       } else if (frame.debouncedGesture === 'POINT') {
-        badge = '☝️ 选卡';
+        badge = inHub && frame.dwellProgress > 0.05 ? '☝️ 进入中…' : '☝️ 选卡';
       } else if (frame.debouncedGesture === 'PINCH') {
         badge = '👌 捏合';
       } else if (frame.debouncedGesture === 'FIST') {

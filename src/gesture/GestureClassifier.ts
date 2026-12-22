@@ -94,7 +94,7 @@ export function classifySingleHand(rawLandmarks: Point3[]): SingleHandClassifica
   // still has a contact point extending away from the palm along the hand axis.
   const indexReach = ((lm[8].x - middleMcp.x) * (middleMcp.x - wrist.x)
     + (lm[8].y - middleMcp.y) * (middleMcp.y - wrist.y)) / (palmSize * palmSize);
-  const pinch = pinchRatio < 0.36 && (middleExt || ringExt || pinkyExt || indexReach > 0.22);
+  const pinch = pinchRatio < 0.42 && (middleExt || ringExt || pinkyExt || indexReach > 0.18);
   if (pinch) {
     gesture = 'PINCH';
   } else if (indexExt && middleExt && ringExt && pinkyExt && thumbSpan > 0.72) {

@@ -375,16 +375,28 @@ dialog::backdrop { background: #04081465; }
 }
 .photos[data-has-photos="true"]::after {
   content: "";
-  position: absolute;
-  top: 6px;
-  right: 6px;
-  width: 5px;
-  height: 5px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   background: #ffe0a1;
   box-shadow: 0 0 8px 2px #f8c56c8c;
+  flex-shrink: 0;
 }
-.photos { position: relative; }
+.photos {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 14px;
+  font-size: .8rem;
+  letter-spacing: .05em;
+  white-space: nowrap;
+}
+.photos-label { line-height: 1; }
+@media (max-width: 460px) {
+  .photos { padding: 0; }
+  .photos-label { display: none; }
+}
 .observer.is-turbo {
   border-color: #ffe09acc;
   box-shadow: 0 0 22px #f7c46548, inset 0 1px #fff1c840;

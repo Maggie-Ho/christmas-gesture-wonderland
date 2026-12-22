@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { portals } from '../scenes/SceneRegistry';
 import { makeCardTexture } from './CardTextureFactory';
+import { isFrontCardAngle, pickFrontCardNdc } from './cardPicking';
 import { disposeGroup, randomSource, TAU } from './visualMath';
 
 const radius = 6.2;
@@ -30,6 +31,7 @@ export class CardCarousel {
   private readonly cards: Card[] = [];
   private readonly ray = new THREE.Raycaster();
   private readonly ndc = new THREE.Vector2();
+  private readonly projected = new THREE.Vector3();
   private readonly colliders: THREE.Mesh[] = [];
   private readonly rings = new THREE.Group();
   private readonly sparkles: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>;
@@ -179,14 +181,35 @@ export class CardCarousel {
 
   cancelSnap() { this.snapIndex = null; }
 
+  private isFrontCard(index: number) {
+    return isFrontCardAngle(index * spacing + this.rotation);
+  }
+
   pick(point: { x: number; y: number } | null, camera: THREE.Camera): number | null {
     if (!point || !this.group.visible) return null;
     this.ndc.set(point.x, point.y);
     this.ray.setFromCamera(this.ndc, camera);
-    return this.ray.intersectObjects(this.colliders, false)[0]?.object.userData.index ?? null;
+    const frontColliders = this.colliders.filter((_, i) => this.isFrontCard(i));
+    return this.ray.intersectObjects(frontColliders, false)[0]?.object.userData.index ?? null;
   }
 
-  update(dt: number, orbitSpeed: number | null, focus: number | null, motion: number, braking = false, dampingOverride?: number) {
+  pickHand(point: { x: number; y: number } | null, camera: THREE.Camera, currentFocus: number | null): number | null {
+    if (!point || !this.group.visible) return null;
+    const direct = this.pick(point, camera);
+    if (direct !== null) return direct;
+    const candidates: Array<{ index: number; x: number; y: number }> = [];
+    for (let i = 0; i < this.cards.length; i++) {
+      if (!this.isFrontCard(i)) continue;
+      this.projected.copy(this.cards[i].group.position).project(camera);
+      candidates.push({ index: i, x: this.projected.x, y: this.projected.y });
+    }
+    return pickFrontCardNdc(point, candidates, currentFocus);
+  }
+
+  update(
+    dt: number, orbitSpeed: number | null, focus: number | null, motion: number,
+    braking = false, dampingOverride?: number, dwellProgress = 0
+  ) {
     this.time += dt * motion;
     if (orbitSpeed !== null && Math.abs(orbitSpeed) > 0.001) this.snapIndex = null;
     let target = orbitSpeed ?? 0;
@@ -208,13 +231,13 @@ export class CardCarousel {
       const angle = index * spacing + this.rotation;
       const selected = index === focus;
       const hover = Math.sin(this.time * 1.1 + index * 0.9) * 0.055;
-      const scale = THREE.MathUtils.damp(card.group.scale.x, selected ? 1.15 : 1, 10, dt);
+      const scale = THREE.MathUtils.damp(card.group.scale.x, selected ? 1.15 + dwellProgress * 0.07 : 1, 10, dt);
       const near = (scale - 1) * 1.6;
       card.group.position.set(Math.sin(angle) * (radius + near), hover + near * 0.38, Math.cos(angle) * (radius + near));
       card.group.rotation.set(-0.035, angle, Math.sin(this.time * 0.75 + index) * 0.014);
       card.group.scale.setScalar(scale);
       const strength = card.aura.uniforms.strength;
-      strength.value = THREE.MathUtils.damp(strength.value, selected ? 0.56 : 0.045, 8, dt);
+      strength.value = THREE.MathUtils.damp(strength.value, selected ? 0.56 + dwellProgress * 0.34 : 0.045, 8, dt);
       card.gold.emissiveIntensity = THREE.MathUtils.damp(card.gold.emissiveIntensity, selected ? 0.53 : 0.28, 8, dt);
     }
     this.sparkles.material.uniforms.clock.value = this.time;

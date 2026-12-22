@@ -43,20 +43,36 @@ test('only a debounced open palm orbits the hub, with one or two hands', () => {
   }
 });
 
-test('point brakes without a hit, focuses only its ray hit, and never enters by dwell', () => {
+test('point brakes without a hit, focuses only its ray hit, and enters after dwell hold', () => {
   const machine = new AppStateMachine();
   step(machine, 'OPEN_PALM', 0.14);
   assert.equal(step(machine, 'POINT', 0.13, { pointedCardIndex: 3 }).state, 'HUB_ORBITING');
   const miss = step(machine, 'POINT');
   assert.equal(miss.state, 'HUB_FOCUSED');
   assert.equal(miss.focusedCardIndex, null);
+  assert.equal(miss.dwellProgress, 0);
   const focused = step(machine, 'POINT', 0.01, { pointedCardIndex: 3 });
   assert.equal(focused.justFocusedCard, true);
-  const held = step(machine, 'POINT', 4, { pointedCardIndex: 3 });
-  assert.equal(held.state, 'HUB_FOCUSED');
-  assert.equal(held.focusedCardIndex, 3);
-  assert.equal(held.activeSceneIndex, null);
-  assert.equal(held.dwellProgress, 0);
+  assert.ok(focused.dwellProgress > 0 && focused.dwellProgress < 0.05);
+  const mid = step(machine, 'POINT', 0.5, { pointedCardIndex: 3 });
+  assert.equal(mid.state, 'HUB_FOCUSED');
+  assert.equal(mid.focusedCardIndex, 3);
+  assert.ok(mid.dwellProgress > 0.4 && mid.dwellProgress < 0.5);
+  // Brief fingertip miss preserves focus & dwell within dwellGraceSec (0.22s)
+  const jitter = step(machine, 'POINT', 0.15, { pointedCardIndex: null });
+  assert.equal(jitter.state, 'HUB_FOCUSED');
+  assert.equal(jitter.focusedCardIndex, 3);
+  assert.ok(jitter.dwellProgress > 0.4);
+  // Switching cards resets dwell progress
+  const switched = step(machine, 'POINT', 0.01, { pointedCardIndex: 4 });
+  assert.equal(switched.focusedCardIndex, 4);
+  assert.ok(switched.dwellProgress < 0.05);
+  // Holding through pointDwellSec (1.15s) enters the pointed card automatically
+  const entering = step(machine, 'POINT', 1.14, { pointedCardIndex: 4 });
+  assert.equal(entering.state, 'PORTAL_ENTERING');
+  assert.equal(entering.activeSceneIndex, 4);
+  assert.equal(entering.justEnteredPortal, true);
+  assert.equal(entering.dwellProgress, 0);
 });
 
 test('pinch confirms existing focus after a 65 ms rising edge and cannot acquire a target', () => {
@@ -76,10 +92,10 @@ test('pinch confirms existing focus after a 65 ms rising edge and cannot acquire
   assert.equal(step(machine, 'PINCH', 0.5).justPinched, false);
 });
 
-test('a pinch within 280 ms confirms the last card after the ray misses and the hand closes', () => {
+test('a pinch within 650 ms confirms the last card after the ray misses and the hand closes', () => {
   const machine = new AppStateMachine();
   step(machine, 'POINT', 0.14, { pointedCardIndex: 3 });
-  assert.equal(step(machine, 'POINT', 0.16).focusedCardIndex, null);
+  assert.equal(step(machine, 'POINT', 0.45).focusedCardIndex, null);
   step(machine, 'NONE', 0.04);
   const entering = step(machine, 'PINCH', 0.07);
   assert.equal(entering.state, 'PORTAL_ENTERING');
@@ -87,20 +103,22 @@ test('a pinch within 280 ms confirms the last card after the ray misses and the 
   assert.equal(entering.justEnteredPortal, true);
 });
 
-test('a pinch after more than 300 ms without focus does not enter a card', () => {
+test('a pinch after more than 700 ms without focus does not enter a card', () => {
   const machine = new AppStateMachine();
   step(machine, 'POINT', 0.14, { pointedCardIndex: 3 });
-  assert.equal(step(machine, 'POINT', 0.31).focusedCardIndex, null);
+  assert.equal(step(machine, 'POINT', 0.72).focusedCardIndex, null);
   const pinch = step(machine, 'PINCH', 0.07);
   assert.equal(pinch.state, 'HUB_IDLE');
   assert.equal(pinch.activeSceneIndex, null);
   assert.equal(pinch.justEnteredPortal, false);
 });
 
-test('open-palm orbiting clears the focus grace window', () => {
+test('open-palm orbiting clears the focus grace window and dwell progress', () => {
   const machine = new AppStateMachine({ gestureDebounceSec: 0.08 });
-  step(machine, 'POINT', 0.08, { pointedCardIndex: 3 });
-  assert.equal(step(machine, 'OPEN_PALM', 0.08).state, 'HUB_ORBITING');
+  step(machine, 'POINT', 0.3, { pointedCardIndex: 3 });
+  const orbiting = step(machine, 'OPEN_PALM', 0.08);
+  assert.equal(orbiting.state, 'HUB_ORBITING');
+  assert.equal(orbiting.dwellProgress, 0);
   assert.equal(step(machine, 'POINT', 0.08).focusedCardIndex, null);
   assert.equal(step(machine, 'PINCH', 0.07).activeSceneIndex, null);
 });

@@ -106,7 +106,7 @@ export class PhotoModal {
         <header class="manager-head">
           <div>
             <h2 id="manager-title">我的圣诞照片墙</h2>
-            <p class="manager-sub">已添加 <strong class="manager-count">0</strong> / ${SLOT_COUNT} 张 · 切换星河模式可欣赏 3D 漂浮照片</p>
+            <p class="manager-sub">已添加 <strong class="manager-count">0</strong> / ${SLOT_COUNT} 张 · 照片会环绕在圣诞树周围，展开星河后放大成 3D 照片墙</p>
           </div>
           <button type="button" class="photo-close manager-close" aria-label="关闭照片墙">×</button>
         </header>
@@ -216,7 +216,7 @@ export class PhotoModal {
     this.managerStatus.textContent = '正在压缩并保存照片…';
     const added = await this.store.setBatchUserPhotos(files);
     this.managerStatus.textContent = added > 0
-      ? `已添加 ${added} 张照片，切换星河模式可欣赏 3D 漂浮效果`
+      ? `已添加 ${added} 张照片，已同步到圣诞树周围（展开星河可看放大照片墙）`
       : '未能识别所选图片，请选择 JPG / PNG / WebP 格式。';
     window.setTimeout(() => { this.managerStatus.hidden = true; }, 3200);
   }

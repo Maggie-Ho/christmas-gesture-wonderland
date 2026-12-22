@@ -37,6 +37,8 @@ export interface StateMachineConfig {
   exitDurationSec?: number;
   fistExitHoldSec?: number;
   focusGraceSec?: number;
+  pointDwellSec?: number;
+  dwellGraceSec?: number;
 }
 
 export class AppStateMachine {
@@ -44,6 +46,9 @@ export class AppStateMachine {
   private focusedCardIndex: number | null = null;
   private graceCardIndex: number | null = null;
   private graceRemaining = 0;
+  private dwellCardIndex: number | null = null;
+  private dwellTime = 0;
+  private dwellMissTime = 0;
   private activeSceneIndex: number | null = null;
   private candidateGesture: GestureType = 'NONE';
   private candidateTime = 0;
@@ -63,7 +68,9 @@ export class AppStateMachine {
       enterDurationSec: config.enterDurationSec ?? 1.15,
       exitDurationSec: config.exitDurationSec ?? 0.85,
       fistExitHoldSec: config.fistExitHoldSec ?? 0.6,
-      focusGraceSec: config.focusGraceSec ?? 0.28
+      focusGraceSec: config.focusGraceSec ?? 0.65,
+      pointDwellSec: config.pointDwellSec ?? 1.15,
+      dwellGraceSec: config.dwellGraceSec ?? 0.22
     };
   }
 
@@ -78,10 +85,11 @@ export class AppStateMachine {
 
   public reset(): void {
     this.state = 'HUB_IDLE';
-    this.focusedCardIndex = this.graceCardIndex = null;
+    this.focusedCardIndex = this.graceCardIndex = this.dwellCardIndex = null;
     this.activeSceneIndex = null;
     this.candidateGesture = this.debouncedGesture = 'NONE';
     this.candidateTime = this.pinchCooldown = this.transitionTime = this.fistTime = this.graceRemaining = 0;
+    this.dwellTime = this.dwellMissTime = 0;
     this.pinchLatched = false;
     this.fistLatched = false;
   }
@@ -113,6 +121,7 @@ export class AppStateMachine {
     if (raw !== 'FIST') this.fistLatched = false;
     const handPinched = this.updateGesture(dt, raw);
     const prevFocused = this.focusedCardIndex;
+    let dwellProgress = 0;
     let transitionProgress = 0;
     let exitHoldProgress = 0;
     let justEnteredPortal = false;
@@ -165,8 +174,8 @@ export class AppStateMachine {
       const orbiting = input.mouseSpinActive || this.debouncedGesture === 'OPEN_PALM';
 
       if (orbiting) {
-        this.focusedCardIndex = this.graceCardIndex = null;
-        this.graceRemaining = 0;
+        this.focusedCardIndex = this.graceCardIndex = this.dwellCardIndex = null;
+        this.graceRemaining = this.dwellTime = this.dwellMissTime = 0;
         this.state = 'HUB_ORBITING';
       } else {
         this.graceRemaining = Math.max(0, this.graceRemaining - dt);
@@ -180,18 +189,53 @@ export class AppStateMachine {
         } else if (!(pinching && this.graceCardIndex !== null && this.focusedCardIndex === this.graceCardIndex)) {
           this.focusedCardIndex = input.mouseHoverCardIndex;
         }
+
+        if (pointing && input.pointedCardIndex !== null) {
+          if (input.pointedCardIndex === this.dwellCardIndex) {
+            this.dwellTime += dt;
+          } else {
+            this.dwellCardIndex = input.pointedCardIndex;
+            this.dwellTime = dt;
+          }
+          this.dwellMissTime = 0;
+        } else if (this.dwellCardIndex !== null) {
+          if (raw === 'OPEN_PALM' || raw === 'FIST') {
+            this.dwellCardIndex = null;
+            this.dwellTime = 0;
+            this.dwellMissTime = 0;
+          } else {
+            this.dwellMissTime += dt;
+            if (this.dwellMissTime > this.cfg.dwellGraceSec) {
+              this.dwellCardIndex = null;
+              this.dwellTime = 0;
+              this.dwellMissTime = 0;
+            } else if (pointing) {
+              this.focusedCardIndex = this.dwellCardIndex;
+            }
+          }
+        }
+
+        dwellProgress = this.dwellCardIndex !== null && this.cfg.pointDwellSec > 0
+          ? Math.min(1, this.dwellTime / this.cfg.pointDwellSec)
+          : 0;
         this.state = this.focusedCardIndex !== null || pointing ? 'HUB_FOCUSED' : 'HUB_IDLE';
       }
 
+      const dwellEntered = this.dwellCardIndex !== null && this.cfg.pointDwellSec > 0
+        && this.dwellTime + 1e-8 >= this.cfg.pointDwellSec
+        ? this.dwellCardIndex
+        : null;
       const target = input.directEnterCardIndex
         ?? (input.mousePinchOrClick ? input.mouseHoverCardIndex : null)
-        ?? (handPinched ? this.graceCardIndex ?? this.focusedCardIndex : null);
+        ?? (handPinched ? this.graceCardIndex ?? this.focusedCardIndex : null)
+        ?? dwellEntered;
       if (target !== null) {
         this.focusedCardIndex = this.activeSceneIndex = target;
         this.state = 'PORTAL_ENTERING';
         this.transitionTime = 0;
-        this.graceCardIndex = null;
-        this.graceRemaining = 0;
+        this.graceCardIndex = this.dwellCardIndex = null;
+        this.graceRemaining = this.dwellTime = this.dwellMissTime = 0;
+        dwellProgress = 0;
         justEnteredPortal = true;
       }
     }
@@ -201,7 +245,7 @@ export class AppStateMachine {
       debouncedGesture: this.debouncedGesture,
       focusedCardIndex: this.focusedCardIndex,
       activeSceneIndex: this.activeSceneIndex,
-      dwellProgress: 0,
+      dwellProgress,
       transitionProgress,
       exitHoldProgress,
       justFocusedCard: this.state === 'HUB_FOCUSED' && this.focusedCardIndex !== null

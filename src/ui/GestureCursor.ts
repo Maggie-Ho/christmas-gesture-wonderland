@@ -23,15 +23,20 @@ export class GestureCursor {
 
   update(
     dt: number, point: { x: number; y: number } | null,
-    gesture: GestureType, state: AppState, exitProgress: number
+    gesture: GestureType, state: AppState, exitProgress: number, dwellProgress = 0
   ) {
     const inScene = state === 'SCENE_ACTIVE' || state === 'PORTAL_EXITING';
     const hold = gesture === 'FIST' && inScene;
+    const dwellHold = !inScene && gesture === 'POINT' && dwellProgress > 0.01;
+    const ringActive = hold || dwellHold;
+    const targetProgress = inScene ? exitProgress : dwellProgress;
     const visible = !!point && (hold || gesture === 'PINCH' || gesture === 'POINT');
     this.element.classList.toggle('is-visible', visible);
-    this.element.classList.toggle('is-holding', hold);
+    this.element.classList.toggle('is-holding', ringActive);
     if (point) this.point = point;
-    this.progress += (exitProgress - this.progress) * (1 - Math.exp(-dt * 17));
+    const rate = ringActive ? 17 : 28;
+    this.progress += (targetProgress - this.progress) * (1 - Math.exp(-dt * rate));
+    if (!ringActive && this.progress < 0.005) this.progress = 0;
     this.element.style.setProperty('--x', `${(this.point.x + 1) * 50}%`);
     this.element.style.setProperty('--y', `${(1 - this.point.y) * 50}%`);
     this.element.style.setProperty('--progress', `${this.progress * 360}deg`);

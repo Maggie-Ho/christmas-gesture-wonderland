@@ -198,7 +198,9 @@ function boot(root: HTMLElement) {
     const pointerHit = hubMode && started ? carousel.pick(pointerRay, engine.camera) : null;
     const hand = frameInput.hand;
     if (hubMode && hand.gesture === 'POINT') carousel.cancelSnap();
-    const handRay = hubMode && started && hand.gesture === 'POINT' ? carousel.pick(hand.cursorNdc, engine.camera) : null;
+    const handRay = hubMode && started && hand.gesture === 'POINT'
+      ? carousel.pickHand(hand.cursorNdc, engine.camera, machine.getFocusedCardIndex())
+      : null;
     const fallbackFocus = frameInput.keyboardClick
       ? desktopIndex ?? pointerHit ?? carousel.frontIndex
       : frameInput.click ? pointerHit : desktopIndex ?? (hand.handCount ? null : pointerHit);
@@ -265,7 +267,7 @@ function boot(root: HTMLElement) {
         else if (frame.state === 'HUB_ORBITING') speed = computeHandOrbitSpeed(hand, frameInput.handVelocity.x).speed;
       }
       carousel.update(
-        dt, speed, hubFocus, engine.reducedMotion ? 0 : 1, braking, dampingOverride
+        dt, speed, hubFocus, engine.reducedMotion ? 0 : 1, braking, dampingOverride, frame.dwellProgress
       );
       if (frame.justFocusedCard) sound.play('hover');
     } else if (frame.state === 'PORTAL_ENTERING' && frame.activeSceneIndex !== null) {
@@ -302,7 +304,7 @@ function boot(root: HTMLElement) {
         const pt = directorCursor.x !== null && directorCursor.y !== null ? { x: directorCursor.x, y: directorCursor.y } : null;
         cursor.update(dt, pt, directorCursor.gesture, frame.state, directorCursor.exitProgress);
       } else {
-        cursor.update(dt, hand.cursorNdc, hand.gesture, frame.state, frame.exitHoldProgress);
+        cursor.update(dt, hand.cursorNdc, hand.gesture, frame.state, frame.exitHoldProgress, frame.dwellProgress);
         if (frame.justPinched || frame.justEnteredPortal) cursor.triggerPinch();
       }
     }

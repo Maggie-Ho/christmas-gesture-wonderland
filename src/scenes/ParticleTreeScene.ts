@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { PhotoSlotData } from '../core/PhotoStore';
 import type { SceneInputState } from '../gesture/types';
+import { drawFestiveArtwork } from '../world/CardTextureFactory';
 import { bethlehemShape, makeBurst, makeFloorSeal, makeLuminousRibbon, makeRadiance, positionSceneCamera } from '../world/SceneEffects';
 import { disposeGroup, randomSource, smoothstep, TAU } from '../world/visualMath';
 import { restingInput } from './LookAround';
@@ -167,7 +168,8 @@ export class ParticleTreeScene implements ISceneModule {
     frame: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
     collider: THREE.Mesh;
     hover: number;
-    url: string;
+    url: string | null;
+    hasPhoto: boolean;
     focalY: number;
     title: string;
   }>();
@@ -187,6 +189,8 @@ export class ParticleTreeScene implements ISceneModule {
   private readonly ray = new THREE.Raycaster();
   private readonly cursor = new THREE.Vector2();
   private readonly point = new THREE.Vector3();
+  private readonly polaroidTreePos = new THREE.Vector3();
+  private readonly polaroidGalaxyPos = new THREE.Vector3();
   private readonly unsubscribePhotos: (() => void) | null = null;
   private disposed = false;
   private time = 0;
@@ -266,31 +270,22 @@ export class ParticleTreeScene implements ISceneModule {
     canvas.width = 256;
     canvas.height = 312;
     const ctx = canvas.getContext('2d')!;
-    const drawFrame = (img: HTMLImageElement | null) => {
+    const pad = 16;
+    const imgW = canvas.width - pad * 2;
+    const imgH = 212;
+
+    const drawBase = () => {
       const grad = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
       grad.addColorStop(0, '#fff9ec');
       grad.addColorStop(1, '#f0d9b4');
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-      const pad = 16;
-      const imgW = canvas.width - pad * 2;
-      const imgH = 212;
       ctx.fillStyle = '#141e30';
       ctx.fillRect(pad, pad, imgW, imgH);
-      if (img) {
-        const iw = img.naturalWidth || img.width;
-        const ih = img.naturalHeight || img.height;
-        if (iw && ih) {
-          const scale = Math.max(imgW / iw, imgH / ih);
-          const sw = imgW / scale;
-          const sh = imgH / scale;
-          const sx = (iw - sw) * 0.5;
-          const sy = (ih - sh) * Math.max(0, Math.min(1, slot.focalY));
-          ctx.drawImage(img, sx, sy, sw, sh, pad, pad, imgW, imgH);
-        }
-      }
-      ctx.strokeStyle = 'rgba(204, 160, 88, 0.55)';
+    };
+
+    const drawBorderAndCaption = () => {
+      ctx.strokeStyle = 'rgba(204, 160, 88, 0.58)';
       ctx.lineWidth = 2;
       ctx.strokeRect(pad, pad, imgW, imgH);
       ctx.fillStyle = '#4a3126';
@@ -299,18 +294,53 @@ export class ParticleTreeScene implements ISceneModule {
       ctx.font = 'italic 20px Georgia, serif';
       ctx.fillText(slot.title || 'Merry Christmas', canvas.width / 2, pad + imgH + 42, imgW);
     };
-    drawFrame(null);
+
+    const drawPhoto = (img: HTMLImageElement) => {
+      drawBase();
+      const iw = img.naturalWidth || img.width;
+      const ih = img.naturalHeight || img.height;
+      if (iw && ih) {
+        const scale = Math.max(imgW / iw, imgH / ih);
+        const sw = imgW / scale;
+        const sh = imgH / scale;
+        const sx = (iw - sw) * 0.5;
+        const sy = (ih - sh) * Math.max(0, Math.min(1, slot.focalY));
+        ctx.drawImage(img, sx, sy, sw, sh, pad, pad, imgW, imgH);
+      }
+      drawBorderAndCaption();
+    };
+
+    const drawDefaultArtwork = (onAsyncUpdate?: () => void) => {
+      drawBase();
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(pad, pad, imgW, imgH);
+      ctx.clip();
+      ctx.translate(pad, pad);
+      drawFestiveArtwork(ctx, slot.index, imgW, imgH, onAsyncUpdate);
+      ctx.restore();
+      drawBorderAndCaption();
+    };
+
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
     if (slot.photoUrl) {
+      drawBase();
+      drawBorderAndCaption();
       const img = new Image();
       img.crossOrigin = 'anonymous';
       img.onload = () => {
         if (this.disposed) return;
-        drawFrame(img);
+        drawPhoto(img);
         texture.needsUpdate = true;
       };
       img.src = slot.photoUrl;
+    } else {
+      drawDefaultArtwork(() => {
+        if (this.disposed) return;
+        drawDefaultArtwork();
+        texture.needsUpdate = true;
+      });
     }
     return texture;
   }
@@ -334,11 +364,13 @@ export class ParticleTreeScene implements ISceneModule {
       this.glints[i].material.uniforms.tint.value.setHex(hasPhoto ? 0xffdf94 : [0xffe4f0, 0xff679e, 0xffc4aa][i % 3]);
 
       const existing = this.polaroids.get(i);
-      if (!hasPhoto) {
-        if (existing) this.removePolaroid(i);
-        continue;
-      }
-      if (existing && existing.url === slot.photoUrl && existing.focalY === slot.focalY && existing.title === slot.title) {
+      if (
+        existing &&
+        existing.url === slot.photoUrl &&
+        existing.hasPhoto === hasPhoto &&
+        existing.focalY === slot.focalY &&
+        existing.title === slot.title
+      ) {
         continue;
       }
       if (existing) this.removePolaroid(i);
@@ -356,7 +388,7 @@ export class ParticleTreeScene implements ISceneModule {
       this.polaroidGroup.add(group);
       this.polaroids.set(i, {
         group, frame, collider, hover: 0,
-        url: slot.photoUrl!, focalY: slot.focalY, title: slot.title
+        url: slot.photoUrl, hasPhoto, focalY: slot.focalY, title: slot.title
       });
     }
   }
@@ -427,21 +459,27 @@ export class ParticleTreeScene implements ISceneModule {
       bauble.scale.setScalar(Math.max(.001, bloom * ornamentScale * (1 + this.hover[i] * .16)));
       if (bauble.visible) this.targets.push(this.baubleColliders[i]);
     }
-    const polaroidVisibility = smoothstep(0.12, 0.85, morph);
-    const totalPolaroids = Math.max(1, this.polaroids.size);
-    let pRank = 0;
-    for (const entry of this.polaroids.values()) {
-      entry.group.visible = polaroidVisibility > 0.02;
+    const morphBlend = smoothstep(0.04, 0.96, morph);
+    for (const [idx, entry] of this.polaroids.entries()) {
+      const entryReveal = smoothstep(2.9 + idx * 0.07, 3.7 + idx * 0.07, t);
+      entry.group.visible = entryReveal > 0.02;
       if (entry.group.visible) {
-        const angle = (pRank / totalPolaroids) * TAU + t * motion * 0.16 + 0.35;
-        const ringR = 4.65 + (pRank % 2) * 1.15;
-        const yPos = 1.25 + Math.sin(angle * 1.5 + pRank) * 1.05 + Math.cos(t * 0.9 + pRank) * 0.18 * motion;
-        entry.group.position.set(Math.cos(angle) * ringR, yPos, Math.sin(angle) * ringR * 0.82);
+        const tier = idx % 3;
+        const treeAngle = (idx / 12) * TAU + t * motion * 0.14;
+        const treeR = 4.65 - tier * 0.50;
+        const treeY = -0.65 + tier * 1.65 + Math.sin(treeAngle * 1.4 + idx) * 0.25 + Math.cos(t * 0.85 + idx) * 0.11 * motion;
+        this.polaroidTreePos.set(Math.cos(treeAngle) * treeR, treeY, Math.sin(treeAngle) * treeR);
+
+        const galaxyAngle = (idx / 12) * TAU + t * motion * 0.16 + 0.35;
+        const galaxyR = 3.45 + (idx % 2) * 0.55;
+        const galaxyY = 1.35 + ((idx % 3) - 1) * 0.95 + Math.sin(galaxyAngle * 1.5 + idx) * 0.28 + Math.cos(t * 0.9 + idx) * 0.14 * motion;
+        this.polaroidGalaxyPos.set(Math.cos(galaxyAngle) * galaxyR, galaxyY, Math.sin(galaxyAngle) * galaxyR * 0.88);
+
+        entry.group.position.lerpVectors(this.polaroidTreePos, this.polaroidGalaxyPos, morphBlend);
         entry.group.quaternion.copy(camera.quaternion);
-        entry.group.rotateZ(Math.sin(t * 0.7 + pRank) * 0.06 * motion);
+        entry.group.rotateZ(Math.sin(t * 0.7 + idx) * 0.06 * motion);
         this.targets.push(entry.collider);
       }
-      pRank++;
     }
 
     this.context.group.updateMatrixWorld(true);
@@ -458,9 +496,13 @@ export class ParticleTreeScene implements ISceneModule {
     if (hovered >= 0) this.threadIndex = hovered;
 
     for (const [idx, entry] of this.polaroids.entries()) {
+      const entryReveal = smoothstep(2.9 + idx * 0.07, 3.7 + idx * 0.07, t);
       entry.hover = THREE.MathUtils.damp(entry.hover, idx === hitPolaroid ? 1 : 0, 12, dt);
-      entry.frame.material.opacity = polaroidVisibility * (0.94 + entry.hover * 0.06);
-      const pScale = Math.max(0.001, polaroidVisibility * (1 + entry.hover * 0.18));
+      const opacity = entryReveal;
+      entry.frame.material.opacity = opacity;
+      entry.frame.material.transparent = opacity < 0.995;
+      entry.frame.material.depthWrite = opacity > 0.5;
+      const pScale = Math.max(0.001, entryReveal * THREE.MathUtils.lerp(0.62, 0.72, morphBlend) * (1 + entry.hover * 0.18));
       entry.group.scale.setScalar(pScale);
     }
 
@@ -515,12 +557,12 @@ export class ParticleTreeScene implements ISceneModule {
       this.palmLatched = false;
       return false;
     }
-    if (this.palmLatched || Math.hypot(input.handVelocity.x, input.handVelocity.y) > .37) {
-      this.palmHold = 0;
+    if (this.palmLatched || Math.hypot(input.handVelocity.x, input.handVelocity.y) > 0.95) {
+      this.palmHold = Math.max(0, this.palmHold - dt * 1.5);
       return false;
     }
     this.palmHold += dt;
-    this.palmLatched = this.palmHold + 1e-8 >= .85;
+    this.palmLatched = this.palmHold + 1e-8 >= 0.42;
     return this.palmLatched;
   }
 
