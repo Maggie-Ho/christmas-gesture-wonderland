@@ -27,9 +27,9 @@ export class GestureCursor {
   ) {
     const inScene = state === 'SCENE_ACTIVE' || state === 'PORTAL_EXITING';
     const hold = gesture === 'FIST' && inScene;
-    const dwellHold = !inScene && gesture === 'POINT' && dwellProgress > 0.01;
+    const dwellHold = gesture === 'POINT' && dwellProgress > 0.01;
     const ringActive = hold || dwellHold;
-    const targetProgress = inScene ? exitProgress : dwellProgress;
+    const targetProgress = hold ? exitProgress : dwellProgress;
     const visible = !!point && (hold || gesture === 'PINCH' || gesture === 'POINT');
     this.element.classList.toggle('is-visible', visible);
     this.element.classList.toggle('is-holding', ringActive);

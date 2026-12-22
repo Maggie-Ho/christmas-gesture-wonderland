@@ -101,11 +101,13 @@ export interface SceneContext {
   photoStore?: PhotoStore;
   playCue?: (cue: Sound) => void;
   setBackLabel?: (label: string | null) => void;
+  setZoomedSlot?: (slotIndex: number | null) => void;
 }
 
 export interface ISceneModule {
   update(dt: number, input: SceneInputState): void;
   handleBack?: () => boolean;
+  getSceneDwellProgress?: () => number;
   directorAction?: (action: string) => void;
   dispose(): void;
 }

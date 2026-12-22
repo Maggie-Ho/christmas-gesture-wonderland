@@ -92,6 +92,7 @@ function boot(root: HTMLElement) {
   let sceneTime = 0;
   let sceneFade: Animation | null = null;
   let savingPostcard = false;
+  let zoomedSlotIndex: number | null = null;
 
   async function capturePostcard() {
     if (!started || savingPostcard || modal.isOpen) return;
@@ -117,6 +118,7 @@ function boot(root: HTMLElement) {
     photos: () => modal.openManager(),
     mute: () => sound.toggle(),
     exit: () => input.requestExit(),
+    editZoomedPhoto: () => { if (zoomedSlotIndex !== null) modal.open(zoomedSlotIndex); },
     navigate: direction => input.requestNavigate(direction),
     select: () => { directEnter = machine.getFocusedCardIndex() ?? desktopIndex ?? carousel.frontIndex; }
   });
@@ -128,6 +130,8 @@ function boot(root: HTMLElement) {
     if (scene) {
       scene.dispose();
       sceneFade?.cancel();
+      zoomedSlotIndex = null;
+      hud.setZoomedSlot(null);
       if (!portal.entryView) transition.resetHubView();
       if (!directorMode && !engine.reducedMotion) {
         sceneFade = engine.renderer.domElement.animate(
@@ -145,7 +149,8 @@ function boot(root: HTMLElement) {
     const context: SceneContext = {
       group, camera: engine.camera, portal, reducedMotion: engine.reducedMotion,
       openBlessing: bauble => modal.open(bauble), photoStore, playCue: cue => sound.play(cue),
-      setBackLabel: label => hud.setBackLabel(label)
+      setBackLabel: label => hud.setBackLabel(label),
+      setZoomedSlot: slot => { zoomedSlotIndex = slot; hud.setZoomedSlot(slot); }
     };
     if (index === 0) scene = new ParticleTreeScene(context);
     else if (index === 1) scene = new SnowGlobeScene(context);
@@ -238,6 +243,8 @@ function boot(root: HTMLElement) {
       pendingReturn = false;
       sceneFade?.cancel();
       sceneFade = null;
+      zoomedSlotIndex = null;
+      hud.setZoomedSlot(null);
       modal.close();
       engine.theme = hubTheme;
       sound.setAmbience('hub');
@@ -299,17 +306,22 @@ function boot(root: HTMLElement) {
       if (sceneInput.justPinched && frame.activeSceneIndex !== null && frame.activeSceneIndex < 2) sound.play('sparkle');
     }
 
+    const activeDwell = frame.state === 'SCENE_ACTIVE'
+      ? (scene?.getSceneDwellProgress?.() ?? 0)
+      : frame.dwellProgress;
     if (started && (!directorMode || directorHud)) {
       if (directorHud && directorCursor) {
         const pt = directorCursor.x !== null && directorCursor.y !== null ? { x: directorCursor.x, y: directorCursor.y } : null;
         cursor.update(dt, pt, directorCursor.gesture, frame.state, directorCursor.exitProgress);
       } else {
-        cursor.update(dt, hand.cursorNdc, hand.gesture, frame.state, frame.exitHoldProgress, frame.dwellProgress);
+        cursor.update(dt, hand.cursorNdc, hand.gesture, frame.state, frame.exitHoldProgress, activeDwell);
         if (frame.justPinched || frame.justEnteredPortal) cursor.triggerPinch();
       }
     }
     engine.renderer.domElement.classList.toggle('over-card', !directorMode && pointerHit !== null && !frameInput.spinActive);
-    if (!directorMode || directorHud) hud.update(started, frame, carousel.frontIndex, sceneTime, hand.handCount, hand.bothOpenPalm);
+    if (!directorMode || directorHud) {
+      hud.update(started, frame, carousel.frontIndex, sceneTime, hand.handCount, hand.bothOpenPalm, activeDwell);
+    }
     previousState = frame.state;
   };
 

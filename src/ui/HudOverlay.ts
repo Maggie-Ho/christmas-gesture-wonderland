@@ -13,6 +13,7 @@ interface HudActions {
   photos: () => void;
   mute: () => boolean;
   exit: () => void;
+  editZoomedPhoto: () => void;
   navigate: (direction: number) => void;
   select: () => void;
 }
@@ -35,6 +36,7 @@ export class HudOverlay {
   private readonly previewGesture: HTMLElement;
   private readonly controls: HTMLElement;
   private readonly hub: HTMLElement;
+  private readonly zoomBar: HTMLElement;
   private readonly navIndex: HTMLElement;
   private readonly navTitle: HTMLElement;
   private readonly navCaption: HTMLElement;
@@ -42,6 +44,7 @@ export class HudOverlay {
   private cameraNoticeTimer = 0;
   private postcardTimer = 0;
   private lastIndex: number | null = null;
+  private zoomedSlot: number | null = null;
 
   constructor(parent: HTMLElement, actions: HudActions) {
     this.layer.className = 'hud';
@@ -57,6 +60,10 @@ export class HudOverlay {
         </div>
       </header>
       <div class="scene-mark" hidden><span></span><strong></strong><em></em></div>
+      <div class="zoom-bar" hidden>
+        <button type="button" class="zoom-edit glass">编辑 / 换照片</button>
+        <span class="zoom-hint">✊ 握拳或点空白返回星河</span>
+      </div>
       <div class="hub-hud" hidden>
         <div class="hub-control glass">
           <button type="button" class="step prev" aria-label="上一张卡片">‹</button>
@@ -108,6 +115,7 @@ export class HudOverlay {
     this.preview = find('.observer canvas');
     this.previewToggle = find('.preview-toggle');
     this.hub = find('.hub-hud');
+    this.zoomBar = find('.zoom-bar');
     this.navIndex = find('.portal-select small');
     this.navTitle = find('.portal-select strong');
     this.navCaption = find('.hub-caption span:last-child');
@@ -128,6 +136,7 @@ export class HudOverlay {
       this.mute.title = muted ? '开启声音' : '静音';
     };
     this.back.onclick = actions.exit;
+    find<HTMLButtonElement>('.zoom-edit').onclick = actions.editZoomedPhoto;
     this.previewToggle.onclick = () => {
       this.preview.hidden = !this.preview.hidden;
       this.previewToggle.setAttribute('aria-expanded', String(!this.preview.hidden));
@@ -143,6 +152,11 @@ export class HudOverlay {
 
   setBackLabel(label: string | null) {
     this.back.textContent = label || '← 返回星环';
+  }
+
+  setZoomedSlot(slotIndex: number | null) {
+    this.zoomedSlot = slotIndex;
+    this.zoomBar.hidden = slotIndex === null;
   }
 
   setCamera(status: 'off' | 'starting' | 'active' | 'error', message?: string) {
@@ -178,11 +192,17 @@ export class HudOverlay {
 
   update(
     started: boolean, frame: StateMachineOutput, front: number, sceneTime: number,
-    handCount: number, bothOpenPalm = false
+    handCount: number, bothOpenPalm = false, sceneDwellProgress = 0
   ) {
-    if (frame.justExitedPortal) this.setBackLabel(null);
+    if (frame.justExitedPortal) {
+      this.setBackLabel(null);
+      this.setZoomedSlot(null);
+    }
     const inHub = frame.state.startsWith('HUB');
     const active = frame.state === 'SCENE_ACTIVE';
+    if (!active || frame.activeSceneIndex !== 0) {
+      if (this.zoomedSlot !== null) this.setZoomedSlot(null);
+    }
     const holdingExit = frame.exitHoldProgress > 0;
     const travelling = frame.state === 'PORTAL_ENTERING' || frame.state === 'PORTAL_EXITING';
     this.status.hidden = started && !inHub;
@@ -194,7 +214,7 @@ export class HudOverlay {
     const handTracked = String(handCount > 0);
     if (this.camera.dataset.hand !== handTracked) this.camera.dataset.hand = handTracked;
     this.hub.hidden = !started || !inHub;
-    this.watermark.hidden = !active;
+    this.watermark.hidden = !active || this.zoomedSlot !== null;
     const index = active || travelling ? frame.activeSceneIndex : frame.focusedCardIndex ?? front;
     if (index !== null && index !== this.lastIndex) {
       const portal = portals[index];
@@ -219,7 +239,11 @@ export class HudOverlay {
         badge = inHub ? (bothOpenPalm ? '🙌 双手加速' : '✋ 旋转中') : '✋ 星河切换';
         turbo = inHub && bothOpenPalm;
       } else if (frame.debouncedGesture === 'POINT') {
-        badge = inHub && frame.dwellProgress > 0.05 ? '☝️ 进入中…' : '☝️ 选卡';
+        if (active && frame.activeSceneIndex === 0) {
+          badge = sceneDwellProgress > 0.05 ? '☝️ 放大中…' : '☝️ 选照片';
+        } else {
+          badge = inHub && frame.dwellProgress > 0.05 ? '☝️ 进入中…' : '☝️ 选卡';
+        }
       } else if (frame.debouncedGesture === 'PINCH') {
         badge = '👌 捏合';
       } else if (frame.debouncedGesture === 'FIST') {
